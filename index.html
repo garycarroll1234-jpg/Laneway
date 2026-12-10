@@ -291,38 +291,36 @@ $("#again").onclick=()=>{pickQs();players.forEach(p=>{p.ans=[]});qi=0;pi=0;drawM
 $("#who").onclick=newRound;
 $("#cp").onclick=async()=>{try{await navigator.clipboard.writeText(shareText());$("#cpm").textContent="Copied. Paste it into your group chat."}catch(e){$("#cpm").textContent=shareText()}}}
 
-// ---- direct phone-to-phone play when hosted on a normal website (PeerJS); the host phone relays everyone's state ----
-function loadPeer(){return new Promise(res=>{if(window.Peer)return res(true);const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js";s.onload=()=>res(!!window.Peer);s.onerror=()=>res(false);document.head.appendChild(s)})}
-function p2pJoin(code,isHost){return new Promise((resolve,reject)=>{
-  const PID="lnwy-gc-"+code;let peer,me,states={},mine={},hs=[],cs=[],conns=new Map(),hostConn=null,done=false,live=true;
+// ---- live play on a normal website: every phone talks through a free public relay (MQTT over secure WebSocket) ----
+const RELAY="wss://broker.hivemq.com:8884/mqtt";
+function loadRelay(){return new Promise(res=>{if(window.mqtt)return res(true);const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/mqtt@5.15.2/dist/mqtt.min.js";s.onload=()=>res(!!window.mqtt);s.onerror=()=>res(false);document.head.appendChild(s)})}
+function relayJoin(code){return new Promise((resolve,reject)=>{
+  const base="laneway-gc-v1/"+code+"/p/",me="lw"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+  let states={},mine={},hs=[],cs=[],live=false,done=false;
   const snap=()=>Object.entries(states).map(([id,p])=>({peer:id,by:null,isMe:id===me,sameTab:id===me,kind:"viewer",guest:false,presence:p,updatedAt:Date.now()}));
   const fire=()=>{const ps=snap();hs.forEach(h=>{try{h({peers:ps,joined:[],left:[],updated:[]})}catch(e){}})};
-  const conn=c=>cs.forEach(h=>{try{h(c)}catch(e){}});
-  const broadcast=()=>{const msg={all:states};conns.forEach(c=>{try{c.send(msg)}catch(e){}});fire()};
+  const conn=v=>{live=v;cs.forEach(h=>{try{h(v)}catch(e){}})};
+  let c;try{c=window.mqtt.connect(window.RELAY_URL||RELAY,{clientId:me,clean:true,connectTimeout:12000,reconnectPeriod:2000,keepalive:30,
+    will:{topic:base+me,payload:"",retain:true,qos:1}})}catch(e){return reject(new Error("network"))}
+  const pub=()=>c.publish(base+me,JSON.stringify(mine),{retain:true,qos:1});
   const api={name:code,
-    presence:async patch=>{mine=JSON.parse(JSON.stringify(Object.assign({},mine,patch)));states[me]=mine;if(isHost)broadcast();else{if(hostConn&&hostConn.open)hostConn.send({p:mine});fire()}},
-    peers:snap,onPeers:(h)=>{hs.push(h);setTimeout(fire,0);return()=>{}},
-    onConnection:(h)=>{cs.push(h);setTimeout(()=>h(live),0);return()=>{}},connected:()=>live,
-    leave:async()=>{live=false;try{peer.destroy()}catch(e){}},emit:async()=>{},on:()=>()=>{}};
-  const fail=m=>{if(!done){done=true;try{peer.destroy()}catch(e){}reject(new Error(m))}};
-  setTimeout(()=>fail("timeout"),15000);
-  peer=isHost?new Peer(PID):new Peer();
-  peer.on("error",e=>{const t=e&&e.type;if(!done)fail(t==="unavailable-id"?"taken":t==="peer-unavailable"?"nogame":"network");else if(t==="network"||t==="server-error"){live=false;conn(false)}});
-  peer.on("disconnected",()=>{try{peer.reconnect()}catch(e){}});
-  peer.on("open",id=>{me=id;
-    if(isHost){done=true;
-      peer.on("connection",c=>{c.on("open",()=>{conns.set(c.peer,c);c.send({all:states})});
-        c.on("data",d=>{if(d&&typeof d==="object"&&d.p&&typeof d.p==="object"){states[c.peer]=d.p;broadcast()}});
-        c.on("close",()=>{conns.delete(c.peer);delete states[c.peer];broadcast()})});
-      resolve(api)}
-    else{hostConn=peer.connect(PID,{reliable:true});
-      hostConn.on("open",()=>{if(!done){done=true;resolve(api)}hostConn.send({p:mine})});
-      hostConn.on("data",d=>{if(d&&typeof d==="object"&&d.all&&typeof d.all==="object"){const keep=states[me];states=Object.assign({},d.all);if(keep)states[me]=keep;fire()}});
-      hostConn.on("close",()=>{live=false;conn(false);if(on)lost()})}})})}
+    presence:async patch=>{mine=JSON.parse(JSON.stringify(Object.assign({},mine,patch,{t:Date.now()})));states[me]=mine;if(c.connected)pub();fire()},
+    peers:snap,onPeers:h=>{hs.push(h);setTimeout(fire,0);return()=>{}},
+    onConnection:h=>{cs.push(h);setTimeout(()=>h(live),0);return()=>{}},connected:()=>live,
+    leave:async()=>{try{c.publish(base+me,"",{retain:true,qos:1},()=>c.end(true))}catch(e){}setTimeout(()=>{try{c.end(true)}catch(e){}},1500)},
+    emit:async()=>{},on:()=>()=>{}};
+  const tmo=setTimeout(()=>{if(!done){done=true;try{c.end(true)}catch(e){}reject(new Error("network"))}},15000);
+  c.on("connect",()=>{c.subscribe(base+"+",{qos:1},err=>{if(err){if(!done){done=true;clearTimeout(tmo);c.end(true);reject(new Error("network"))}return}
+    if(Object.keys(mine).length)pub();conn(true);if(!done){done=true;clearTimeout(tmo);resolve(api)}})});
+  c.on("offline",()=>conn(false));c.on("close",()=>{if(live)conn(false)});
+  c.on("message",(topic,payload)=>{const id=topic.slice(base.length);if(!id||id.includes("/"))return;
+    const txt=payload?payload.toString():"";if(!txt){delete states[id];return fire()}
+    if(txt.length>8000)return;try{const p=JSON.parse(txt);if(p&&typeof p==="object"&&!Array.isArray(p)){
+      if(id!==me&&typeof p.t==="number"&&Date.now()-p.t>6*3600e3)return;states[id]=p;fire()}}catch(e){}})})}
 // ---- separate phones: one hosts a game code, others join it; live through the room capability ----
 let room=null,roomState="checking",R=null,on=null;
 const hasClaude=typeof window.claude==="object"&&window.claude&&typeof window.claude.use==="function";
-(hasClaude?window.claude.use("room").catch(()=>null):Promise.resolve(null)).then(async r=>{room=r;if(r)roomState="ok";else roomState=(await loadPeer())?"p2p":"off";renderOnl()});
+(hasClaude?window.claude.use("room").catch(()=>null):Promise.resolve(null)).then(async r=>{room=r;if(r)roomState="ok";else roomState=(await loadRelay())?"relay":"off";renderOnl()});
 const cleanNick=s=>String(s==null?"":s).replace(/[\u0000-\u001f]/g,"").trim().slice(0,16)||"Player";
 const CODECH="abcdefghjkmnpqrstuvwxyz";
 function renderOnl(){const el=$("#onl");if(!el)return;
@@ -339,7 +337,7 @@ function renderOnl(){const el=$("#onl");if(!el)return;
 function newGameState(){pickQs();return{r:ROUTES.indexOf(route),q:qs.map(q=>Q.indexOf(q)),n:0,ep:Date.now()}}
 async function goOnline(code,isHost,nick){clearInterval(timer);
   panel.innerHTML=`<div class="hand"><p class="q">Connecting…</p></div>`;
-  try{R=await(room?room.join("lw-"+code):p2pJoin(code,isHost))}catch(e){R=null;setup();const m=e&&e.message;$("#omsg")&&($("#omsg").textContent=m==="nogame"?"No game found with that code. Check it, or ask the host to tap Host a game first.":m==="taken"?"That code is busy. Tap Host a game again.":"Couldn't connect. Check your internet and try again.");return}
+  try{R=await(room?room.join("lw-"+code):relayJoin(code))}catch(e){R=null;setup();const m=e&&e.message;$("#omsg")&&($("#omsg").textContent=m==="nogame"?"No game found with that code. Check it, or ask the host to tap Host a game first.":m==="taken"?"That code is busy. Tap Host a game again.":"Couldn't connect. Check your internet and try again.");return}
   names[0]=nick;store.set("laneway-names",names);
   on={code,isHost,nick,ep:0,a:[],view:"",g:isHost?Object.assign(newGameState(),{n:-1}):null,logged:0,shown:{}};
   push();R.onPeers(()=>sync(),()=>lost());R.onConnection(c=>{if(!c)setTimeout(()=>{if(R&&!R.connected())$("#conn")&&($("#conn").textContent="Reconnecting…")},2000);else $("#conn")&&($("#conn").textContent="")});sync()}
