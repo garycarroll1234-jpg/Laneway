@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laneway</title>
+<meta name="claude:search" content="An Irish trivia game for one player or two to four players taking turns on one device (pass and play) or on separate phones with a game code, playable as many rounds as you like, where you answer seven open-ended questions, each with a 25-second timer. Rarer answers carry you further along a route of landmarks on a map of Ireland, from 10 km for a common answer to 100 km for a rare one. It looks like a sea-blue board with a green map and a gorse-yellow trail. Similar to a daily word or quiz game such as Boreen or Wordle.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: warm, playful pub-quiz energy, but tidy.
+   IDEA: a road-trip map pinned to a board; each answer is a leg of the journey.
+   PICTURE: Ireland drawn large with today's route, landmarks and a walker on the trail.
+   COLOUR and TYPE: Atlantic blue ground, field green land, gorse yellow trail; Rubik throughout.
+   LAYOUT: map and question side by side on wide screens, stacked on phones. */
+:root{color-scheme:light;--bg:#e8f1f4;--sea:#cfe2ea;--land:#7fb27f;--land2:#5f9563;--ink:#10263a;--soft:#4b6476;--card:#ffffff;--gorse:#f2b705;--gorse2:#b98500;--miss:#c9d6dd;--bad:#d6453d}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0c1d27;--sea:#123344;--land:#3f6e49;--land2:#2c5236;--ink:#e9f2f5;--soft:#9fb6c3;--card:#132a37;--gorse2:#f6c94a;--miss:#2a4251}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0c1d27;--sea:#123344;--land:#3f6e49;--land2:#2c5236;--ink:#e9f2f5;--soft:#9fb6c3;--card:#132a37;--gorse2:#f6c94a;--miss:#2a4251}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gorse);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px max(4vw,16px);max-width:1180px;margin:auto}
+.brand{font-weight:800;font-size:28px;letter-spacing:-.5px;margin:0;line-height:1.05}
+.brand small{display:block;font-weight:400;font-size:13px;color:var(--soft);letter-spacing:0}
+.stats{display:flex;gap:16px;text-align:right}
+.stat b{display:block;font-size:22px;line-height:1.1}.stat span{font-size:13px;color:var(--soft)}
+</style>
+<header class="top">
+  <h1 class="brand">Laneway<small>Irish trivia · the rarer the answer, the further you go</small></h1>
+  <div class="stats"><div class="stat"><b id="rounds">0</b><span>rounds today</span></div><div class="stat"><b id="best">0</b><span>best today</span></div></div>
+</header>
+
+<style>
+.board{max-width:1180px;margin:0 auto 32px;padding:0 max(4vw,16px);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:20px;align-items:start}
+.mapc{background:var(--sea);border-radius:22px;padding:14px;position:relative}
+.mapc svg{display:block;width:100%;height:auto;max-height:70vh}
+.routeName{position:absolute;left:18px;top:16px;font-weight:700;font-size:15px;background:var(--card);padding:6px 12px;border-radius:99px;box-shadow:0 2px 8px #0002}
+.lm text{font-size:10px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:var(--sea);stroke-width:3px}
+.panel{background:var(--card);border-radius:22px;padding:clamp(18px,3vw,30px);box-shadow:0 6px 24px #0a22331a;min-height:420px;display:flex;flex-direction:column}
+.dots{display:flex;gap:6px;margin-bottom:16px}
+.dot{flex:1;height:8px;border-radius:9px;background:var(--miss)}
+.dot.on{background:var(--gorse)}.dot.now{background:var(--soft)}
+.cat{font-size:14px;color:var(--soft);font-weight:500}
+.q{font-size:clamp(22px,2.6vw,30px);font-weight:700;line-height:1.15;margin:6px 0 18px;text-wrap:balance}
+.timer{height:10px;border-radius:9px;background:var(--miss);overflow:hidden;margin-bottom:14px}
+.timer i{display:block;height:100%;background:var(--gorse);width:100%;transition:width .1s linear}
+.timer.low i{background:var(--bad)}
+form{display:flex;gap:8px}
+input{flex:1;font:inherit;font-size:18px;padding:12px 14px;border-radius:14px;border:2px solid var(--miss);background:var(--bg);color:var(--ink);min-height:50px}
+.btn{background:var(--ink);color:var(--card);border:0;border-radius:14px;padding:12px 20px;font-weight:700;min-height:50px}
+.btn.alt{background:transparent;color:var(--ink);border:2px solid var(--miss)}
+.btn.go{background:var(--gorse);color:#10263a}
+.msg{min-height:24px;margin-top:10px;font-size:15px;color:var(--soft)}
+.shake{animation:sh .3s}@keyframes sh{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.res{margin-top:6px;padding:16px;border-radius:16px;background:var(--bg);display:flex;align-items:center;gap:14px}
+.badge{flex:none;width:64px;height:64px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:18px;color:#10263a}
+.res h3{margin:0;font-size:20px}.res p{margin:2px 0 0;color:var(--soft);font-size:15px}
+.tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:auto;padding-top:18px}
+.tier{font-size:13px;padding:6px 8px;border-radius:10px;background:var(--bg);display:flex;justify-content:space-between;gap:4px}
+.tier b{white-space:nowrap}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.list{list-style:none;padding:0;margin:8px 0 0}
+.list li{padding:10px 0;border-bottom:1px solid var(--miss);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}
+.list .qq{font-size:14px;color:var(--soft);grid-column:1/-1}
+.list .km{font-weight:700;white-space:nowrap}
+.rare{font-size:13px;color:var(--soft);grid-column:1/-1}
+.big{font-size:clamp(40px,6vw,56px);font-weight:800;line-height:1}
+.note{font-size:13px;color:var(--soft);margin-top:14px}
+.sr{position:absolute;left:-9999px}
+.score{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.score:empty{display:none}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--card);border-radius:99px;padding:6px 12px;font-size:14px}
+.chip i,.prow i,.stand i,.pip{display:inline-block;width:12px;height:12px;border-radius:50%;flex:none}
+.chip b{white-space:nowrap}
+.prow{display:flex;align-items:center;gap:10px;margin-bottom:8px}.prow i{width:16px;height:16px}
+.btn.x{padding:0;width:50px;flex:none}
+.hand{text-align:center;padding:20px 0;display:flex;flex-direction:column;align-items:center;gap:6px}
+.hand p{margin:0}.hand .btn{margin-top:14px}
+.av{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:30px;color:#10263a}
+.tag{display:inline-block;padding:1px 9px;border-radius:99px;color:#10263a;font-weight:700;font-size:13px;vertical-align:2px}
+.cards{display:grid;gap:8px}.cards .res{margin:0}
+.stand{list-style:none;padding:0;margin:0 0 6px}
+.stand li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--miss);font-size:18px}
+.stand li:first-child{font-weight:700}.stand .sub{font-size:13px;color:var(--soft)}.stand b{white-space:nowrap}
+.pip{width:9px;height:9px;margin-right:6px}
+.online{margin-top:22px;padding:16px;border-radius:16px;background:var(--bg)}
+.online h3{margin:0 0 4px;font-size:18px}.online .note{margin-top:0}
+.lbl{font-size:14px;color:var(--soft);width:84px;flex:none}
+.code{letter-spacing:6px;margin:4px 0 10px}
+.btn:disabled{opacity:.5;cursor:default}
+@media(max-width:820px){.board{grid-template-columns:minmax(0,1fr)}.mapc svg{max-height:36vh}.panel{min-height:0}}
+@media(max-width:420px){.tiers{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{gap:10px}.brand{font-size:24px}}
+</style>
+<main class="board">
+  <div class="mapc"><div class="routeName" id="routeName"></div><svg id="map" viewBox="0 0 330 440" role="img" aria-label="Map of Ireland showing the route and each player's progress"></svg><div class="score" id="score"></div></div>
+  <section class="panel" id="panel" aria-live="polite"></section>
+</main>
+
+<script>
+{
+const TIERS=[{n:"Snail",km:10,c:"#c9d6dd",d:"one of the most common answers"},{n:"Sheep",km:25,c:"#dfe8b8",d:"a popular answer"},{n:"Rabbit",km:40,c:"#bfe0b0",d:"lots of people think of it"},{n:"Fox",km:60,c:"#f4b27a",d:"not many people think of it"},{n:"Deer",km:80,c:"#e9917a",d:"a rare answer"},{n:"Eagle",km:100,c:"#f2b705",d:"hardly anyone thinks of it"}];
+const EMO=["🐌","🐑","🐇","🦊","🦌","🦅"];
+const CATS=["Irish life","Geography","Music & entertainment","History","Sport","Culture & language","General knowledge"];
+// [category, difficulty, question, [tier1..tier6]]  answers ; separated, aliases |
+const Q=[
+[0,1,"Name a supermarket or grocery chain in Ireland (past or present).",["Tesco;Dunnes|Dunnes Stores;SuperValu|Super Valu;Lidl;Aldi","Centra;Spar","Londis;Mace;Costcutter;Gala;Eurospar","Marks and Spencer|M&S|Marks & Spencer;Iceland;Daybreak","Donnybrook Fair;Joyce's|Joyces;Fresh|Fresh the Good Food Market;Musgraves|Musgrave","Quinnsworth;Superquinn;Crazy Prices;Roches Stores|Roches;Five Star;H Williams|H. Williams"]],
+[0,2,"Name a crisp or snack brand sold in Ireland.",["Tayto;King;Hunky Dorys|Hunky Dory","Pringles;Walkers;Doritos;Kettle|Kettle Chips","Meanies;Monster Munch;Skips;Wheelies;Hula Hoops;Quavers","Snax;Perri;Sam Spudz|Sam Spudz;McCoys|McCoy's;Wotsits;Popchips","Cheese Moments;Waffles;O'Donnells|O'Donnell's;Keoghs|Keogh's","Bacon Fries;Frazzles;Scampi Fries"]],
+[0,3,"Name an Irish radio station.",["RTÉ Radio 1|Radio 1|Radio One;2FM|RTE 2fm;Today FM;Newstalk;FM104","98FM;Spin 1038|Spin;Lyric FM|Lyric;Classic Hits;Q102","Red FM;96FM|Cork's 96FM;iRadio|i Radio;Beat 102 103|Beat;Raidió na Gaeltachta|RnaG|Radio na Gaeltachta","Highland Radio;Ocean FM;Midwest Radio;WLR|WLR FM;KCLR;Radio Kerry;Shannonside;Galway Bay FM;Live 95|Live95FM;LMFM;Clare FM;Tipp FM","Northern Sound;East Coast FM;KFM;Midlands 103;South East Radio;Radio Nova|Nova;Sunshine 106.8|Sunshine","Atlantic 252;Raidió Fáilte|Radio Failte;Dublin City FM;Near FM;Radio Ireland"]],
+[1,1,"Name an Irish county.",["Dublin;Cork;Kerry;Galway","Mayo;Donegal;Limerick;Clare;Wexford;Waterford","Tipperary|Tipp;Kildare;Meath;Kilkenny;Wicklow;Sligo","Antrim;Down;Louth;Cavan;Monaghan;Offaly;Laois;Westmeath;Roscommon;Leitrim;Carlow;Longford","Armagh;Derry|Londonderry;Tyrone","Fermanagh"]],
+[1,3,"Name an island off the coast of Ireland.",["Achill;Aran Islands|Aran|Inis Mór|Inishmore","Skellig Michael|Skellig|Skelligs;Valentia;Tory;Rathlin;Blasket|Great Blasket|Blaskets","Inis Oírr|Inisheer;Inis Meáin|Inishmaan;Clare Island;Lambay;Bere Island|Bere;Cape Clear|Oileán Chléire;Sherkin;Inishbofin;Arranmore|Árainn Mhór","Dalkey Island;Spike Island;Garinish|Ilnacullin;Bull Island|North Bull Island;Ireland's Eye|Irelands Eye;Whiddy;Inishturk;Heir Island|Hare Island;Fota","Inchagoill;Gola;Owey;Inishmurray;Scattery;Dursey;Saltee|Saltee Islands|Great Saltee","Inishtrahull;Inishkea;Tearaght;Little Saltee"]],
+[1,4,"Name a town or village in County Galway.",["Galway|Galway City;Clifden;Oranmore","Tuam;Ballinasloe;Athenry;Loughrea;Gort;Oughterard","Salthill;Spiddal|An Spidéal|Spiddle;Kinvara|Kinvarra;Portumna;Headford;Moycullen;Roundstone","Claregalway;Barna|Bearna;Mountbellew;Glenamaddy;Carraroe|An Cheathrú Rua;Letterfrack;Leenane|Leenaun;Craughwell;Ballygar","Kilcolgan;Clarinbridge;Woodford;Dunmore;Moylough;Corofin;Recess;Cleggan;Ardrahan;Ahascragh","Abbeyknockmoy;Kilconnell;Rosmuc;Inverin|Indreabhán;Ballymoe;Tynagh;Carna;Kilkerrin"]],
+[2,1,"Name an Irish band or group.",["U2;The Cranberries;Thin Lizzy;The Script;Westlife","Boyzone;The Corrs;The Dubliners;The Pogues;Kodaline;Fontaines DC|Fontaines D.C.|Fontaines","The Coronas;Snow Patrol;Clannad;The Undertones;The Wolfe Tones;Aslan;The Frames;Ash","The Chieftains;Planxty;Horslips;Hothouse Flowers;Picture This;Kneecap;The Boomtown Rats|Boomtown Rats;Bell X1;B*Witched|BWitched;The Saw Doctors","Moving Hearts;The Fureys;The Bothy Band;Villagers;Ham Sandwich;The Blizzards;Therapy?|Therapy;Inhaler;The High Kings;Kíla|Kila","De Dannan|De Danann;Stockton's Wing|Stocktons Wing;Altan;My Bloody Valentine;The Radiators from Space|Radiators;Lankum;Sultans of Ping|Sultans of Ping FC;Whipping Boy;Microdisney;The Blades"]],
+[2,2,"Name an Irish actor or actress (living or dead).",["Cillian Murphy;Colin Farrell;Liam Neeson;Saoirse Ronan;Paul Mescal","Brendan Gleeson;Pierce Brosnan;Michael Fassbender;Jamie Dornan;Barry Keoghan;Ciarán Hinds|Ciaran Hinds","Domhnall Gleeson;Gabriel Byrne;Maureen O'Hara;Richard Harris;Peter O'Toole;Jessie Buckley;Ruth Negga;Andrew Scott;Chris O'Dowd;Brenda Fricker;Daniel Day-Lewis|Daniel Day Lewis","Stephen Rea;Fiona Shaw;Aidan Gillen;Colm Meaney;Kerry Condon;Nicola Coughlan;Siobhán McSweeney|Siobhan McSweeney;Jonathan Rhys Meyers;Daryl McCormack","Aidan Turner;Robert Sheehan;Sarah Bolger;Evanna Lynch;Eve Hewson;Dylan Moran;Pat Shortt;Brendan O'Carroll;Eileen Walsh","Siobhán McKenna|Siobhan McKenna;Cyril Cusack;Barry Fitzgerald;Micheál Mac Liammóir|Micheal MacLiammoir;Niall Tóibín|Niall Toibin;Mick Lally;Donal McCann;Fionnula Flanagan;Ray McAnally"]],
+[2,2,"Name an Irish TV programme.",["The Late Late Show|Late Late Show|Late Late;Fair City;Father Ted;Derry Girls","Normal People;Love/Hate|Love Hate;Mrs Brown's Boys|Mrs Browns Boys;Glenroe;Ros na Rún|Ros na Run;Room to Improve;The Late Late Toy Show|Toy Show","Reeling in the Years;Prime Time;Nationwide;Bosco;Dancing with the Stars;The Young Offenders;Moone Boy;Bachelors Walk;Killinaskully;Ear to the Ground","Podge and Rodge;Zig and Zag;Bull Island;The Restaurant;Rose of Tralee;Ballykissangel;Hardy Bucks;Bad Sisters;The Clinic;Bridget and Eamon|Bridget & Eamon","The Den;Dustin;Winning Streak;Know Your Sport;Upwardly Mobile;Pure Mule;Damo and Ivor;Raw;Where in the World","Wanderly Wagon;Hall's Pictorial Weekly|Halls Pictorial Weekly;The Riordans;Tolka Row;Anything Goes;Bracken;The Spike;Jo Maxi"]],
+[3,5,"Name a signatory of the 1916 Proclamation.",["Patrick Pearse|Pádraig Pearse|Padraig Pearse|Pearse;James Connolly|Connolly","Thomas Clarke|Tom Clarke|Clarke;Joseph Plunkett|Joseph Mary Plunkett|Plunkett","Seán Mac Diarmada|Sean MacDiarmada|Seán MacDermott|Sean MacDermott|Mac Diarmada","Thomas MacDonagh|MacDonagh","Éamonn Ceannt|Eamonn Ceannt|Ceannt",""]],
+[3,2,"Name a Taoiseach (past or present).",["Leo Varadkar|Varadkar;Enda Kenny|Kenny;Bertie Ahern|Ahern;Micheál Martin|Micheal Martin","Éamon de Valera|Eamon de Valera|De Valera|Dev;Charles Haughey|Charlie Haughey|Haughey;Simon Harris|Harris;Garret FitzGerald|Garret Fitzgerald;Albert Reynolds|Reynolds;Brian Cowen|Cowen","John Bruton|Bruton;Jack Lynch|Lynch;Seán Lemass|Sean Lemass|Lemass","Liam Cosgrave","John A. Costello|John Costello|Costello",""]],
+[3,3,"Name a castle on the island of Ireland.",["Blarney Castle|Blarney;Bunratty Castle|Bunratty;Dublin Castle;Kilkenny Castle","Trim Castle|Trim;Ashford Castle|Ashford;Malahide Castle|Malahide;Cahir Castle|Cahir;King John's Castle|King Johns Castle;Dunluce Castle|Dunluce","Carrickfergus Castle|Carrickfergus;Rock of Cashel|Cashel;Dromoland Castle|Dromoland;Lismore Castle|Lismore;Howth Castle|Howth;Glenveagh Castle|Glenveagh;Johnstown Castle;Slane Castle|Slane","Leap Castle|Leap;Dunguaire Castle|Dunguaire;Belfast Castle;Birr Castle|Birr;Ross Castle;Charleville Castle;Donegal Castle;Enniskillen Castle;Dunsany Castle;Swords Castle","Kinnitty Castle;Lea Castle;Roscommon Castle;Athlone Castle;Doe Castle;Carlow Castle;Tullynally Castle;Ballyseede Castle","Castle Ward;Rock of Dunamase|Dunamase;Doonagore Castle;Kanturk Castle;Glenarm Castle;Leixlip Castle;Ballynahinch Castle;Dunsoghly Castle;Minard Castle"]],
+[4,2,"Name a county that has won the All-Ireland Senior Football Championship.",["Kerry;Dublin;Tyrone","Mayo;Galway;Meath;Cork;Donegal;Armagh","Down;Kildare;Offaly;Cavan","Roscommon;Wexford;Louth","Tipperary|Tipp","Limerick"]],
+[4,3,"Name a man who has played soccer for the Republic of Ireland.",["Roy Keane;Robbie Keane;Paul McGrath;Damien Duff;Shay Given","Packie Bonner;John Aldridge;Niall Quinn;Seamus Coleman;Richard Dunne;Kevin Kilbane;Denis Irwin;Ray Houghton;Liam Brady;Steve Staunton;Kevin Doyle;Shane Long;Jon Walters","Johnny Giles;Frank Stapleton;Andy Townsend;Jason McAteer;Ian Harte;Gary Kelly;Matt Holland;Kenny Cunningham;Mick McCarthy;Tony Cascarino;John O'Shea;Aiden McGeady;Glenn Whelan;Robbie Brady;Wes Hoolahan;James McCarthy;Evan Ferguson;Caoimhín Kelleher|Caoimhin Kelleher;Troy Parrott;Nathan Collins;Gavin Bazunu","David O'Leary;Ronnie Whelan;Kevin Moran;Chris Hughton;Mark Lawrenson;Steve Finnan;Clinton Morrison;Stephen Ireland;Darren Randolph;Keith Andrews;Stephen Ward;Jeff Hendrick;Harry Arter;Cyrus Christie;Matt Doherty;Josh Cullen;Chiedozie Ogbene;Adam Idah;Dara O'Shea","Charlie Hurley;Noel Cantwell;Don Givens;Gerry Daly;Paddy Mulligan;Tony Galvin;Lee Carsley;Gary Breen;Mark Kinsella;Alan Kelly;David Connolly;Gary Doherty","Eamon Dunphy;Con Martin;Johnny Carey;Tommy Eglington;Alfie Hale;Ray Treacy;Terry Conroy;Liam Whelan|Billy Whelan"]],
+[4,4,"Name a sport (or Olympic event) in which Ireland has won an Olympic medal.",["Boxing","Athletics|Running|Track and field|Track;Rowing;Swimming","Gymnastics;Sailing","Show jumping|Showjumping|Equestrian","Hammer throw|Hammer","Art|Art competitions|Painting"]],
+[5,1,"Name a number from one to ten in Irish.",["a haon|aon;a dó|dó;a trí|trí","a cúig|cúig;a deich|deich","a ceathair|ceathair;a sé|sé","a seacht|seacht","a hocht|ocht|hocht;a naoi|naoi",""]],
+[5,2,"Name an Irish writer, poet or playwright.",["James Joyce;W.B. Yeats|WB Yeats|William Butler Yeats|Yeats;Oscar Wilde;Seamus Heaney;Sally Rooney","Samuel Beckett;Bram Stoker;Roddy Doyle;Maeve Binchy;Jonathan Swift;Patrick Kavanagh;Brendan Behan;Edna O'Brien;Cecelia Ahern;Marian Keyes;George Bernard Shaw|Shaw;C.S. Lewis|CS Lewis","John B. Keane|John B Keane;Colm Tóibín|Colm Toibin;Frank McCourt;Paul Howard;Anne Enright;Eoin Colfer;Flann O'Brien|Myles na gCopaleen;Seán O'Casey|Sean O'Casey;J.M. Synge|JM Synge|John Millington Synge;John McGahern;Claire Keegan;Paul Lynch","Sebastian Barry;Colum McCann;John Banville;Joseph O'Connor;Eavan Boland;Brian Friel;Tana French;Dermot Bolger;Patrick McCabe;Emma Donoghue;Oliver Goldsmith;Lady Gregory|Augusta Gregory;Peig Sayers|Peig;Martin McDonagh","Frank O'Connor;Seán Ó Faoláin|Sean O'Faolain;Liam O'Flaherty;Máirtín Ó Cadhain|Mairtin O Cadhain;Elizabeth Bowen;Mary Lavin;Paul Durcan;Brendan Kennelly;Louis MacNeice;Michael Longley;Paul Muldoon;Kevin Barry;Donal Ryan;Nuala Ní Dhomhnaill","Maria Edgeworth;Sheridan Le Fanu|J. Sheridan Le Fanu;Thomas Moore;James Clarence Mangan;Tomás Ó Criomhthain|Tomas O Criomhthain;Laurence Sterne;Molly Keane;Charles Maturin;Brian Merriman;Aogán Ó Rathaille|Aogan O Rathaille"]],
+[5,3,"Name an Irish saint.",["Patrick|Pádraig;Brigid|Bridget|Brigit|Bríd","Colmcille|Columba|Columcille|Colm Cille;Kevin|Caoimhín;Brendan|Brendan the Navigator","Ciarán|Ciaran|Kieran;Finbarr|Fin Barre|Finbar;Oliver Plunkett;Declan;Columbanus;Malachy","Enda;Fiacre|Fiachra;Gall;Kilian|Killian;Laurence O'Toole|Lorcan Ua Tuathail;Finnian;Canice|Cainnech","Ita|Íde;Mochuda|Carthage;Fursey;Aidan|Aidan of Lindisfarne;Moling;Attracta;Dympna;Gobnait|Gobnet;Fintan;Senan","Féichín|Feichin;Mel;Moninne;Ailbe;Molaise;Rumold;Fergal|Virgil of Salzburg"]],
+[6,1,"Name something you'd find on a full Irish breakfast.",["Sausages|Sausage;Rashers|Rasher|Bacon;Eggs|Egg|Fried egg;Black pudding","White pudding;Beans|Baked beans;Toast;Tomato|Tomatoes|Grilled tomato;Mushrooms|Mushroom;Hash browns|Hash brown","Brown bread|Soda bread|Brown soda bread;Tea|Cup of tea;Butter;Potato cakes|Potato bread|Potato farls;Fried bread","Orange juice|OJ|Juice;Ketchup|Tomato sauce|Red sauce;Brown sauce|HP sauce|HP;Coffee","Soda farl|Farl;Boxty;Kidneys|Kidney|Lamb's kidney;Liver;Marmalade","Onions|Fried onions;Lamb chop|Chop|Chops;Salt;Pepper"]],
+[6,3,"Name a dog breed that originated in Ireland.",["Irish Wolfhound|Wolfhound;Irish Setter|Red Setter|Irish Red Setter","Kerry Blue Terrier|Kerry Blue;Irish Terrier","Irish Water Spaniel;Soft-coated Wheaten Terrier|Wheaten Terrier|Wheaten","Glen of Imaal Terrier|Glen of Imaal","Irish Red and White Setter|Red and White Setter","Kerry Beagle"]],
+[6,2,"Name a capital city in Europe.",["London;Paris;Dublin;Rome;Madrid;Berlin","Lisbon;Amsterdam;Brussels;Vienna;Athens;Prague;Copenhagen;Oslo;Stockholm;Edinburgh","Budapest;Warsaw;Helsinki;Reykjavik|Reykjavík;Bern|Berne;Belfast;Cardiff;Moscow;Kyiv|Kiev;Luxembourg;Bratislava","Bucharest;Sofia;Belgrade;Zagreb;Ljubljana;Tallinn;Riga;Vilnius;Valletta;Monaco;Andorra la Vella|Andorra;Minsk;Nicosia","Tirana;Sarajevo;Skopje;Podgorica;Chișinău|Chisinau;Vaduz;San Marino;Vatican City|Vatican;Pristina|Prishtina","Tórshavn|Torshavn;Douglas;St Peter Port;St Helier"]],
+[0,4,"Name a station on Dublin's DART line.",["Connolly;Tara Street;Howth;Bray;Pearse","Malahide;Dún Laoghaire|Dun Laoghaire|Dunleary|Dun Leary;Blackrock;Greystones;Dalkey;Lansdowne Road","Sandymount;Killiney;Clontarf Road;Raheny;Grand Canal Dock;Sutton;Portmarnock","Booterstown;Seapoint;Sydney Parade;Shankill;Glenageary;Bayside;Killester","Sandycove & Glasthule|Sandycove|Glasthule;Salthill & Monkstown|Monkstown;Kilbarrack;Harmonstown;Clongriffin","Howth Junction & Donaghmede|Howth Junction|Donaghmede"]],
+[0,3,"Name a beer, stout or cider brewed in Ireland.",["Guinness;Bulmers;Smithwick's|Smithwicks","Murphy's|Murphys;Beamish;Harp;Hop House 13|Hop House","Rockshore;Kilkenny;Magners;O'Hara's|O'Haras;Galway Bay Brewery|Galway Bay;Franciscan Well","Kinnegar;Rascals;Wicklow Wolf;Eight Degrees|8 Degrees;Porterhouse;Dungarvan Brewing Company|Dungarvan Brewing;Trouble Brewing;Whiplash;Stonewell","Western Herd;Lough Gill Brewery;Hope Beer|Hope;Mescan;White Hag;Boyne Brewhouse;Killarney Brewing;Craigies","Macardle's|Macardles;Cherry's|Cherrys;Phoenix"]],
+[0,3,"Name a newspaper published in Ireland (past or present).",["Irish Times;Irish Independent|Indo;Irish Examiner|Cork Examiner;Sunday Independent|Sunday Indo","Irish Daily Star|Star;Irish Sun;Evening Herald|Herald;Sunday World;Irish Mirror","Business Post|Sunday Business Post;Irish News;Belfast Telegraph;Sunday Times;Irish Daily Mail;Evening Echo|Echo","Irish Press;Sunday Tribune;News Letter|Belfast News Letter;Irish Catholic;Farmers Journal|Irish Farmers Journal;Western People;Connacht Tribune","Evening Press;Sunday Press;Anglo-Celt|Anglo Celt;The Kerryman|Kerryman;Southern Star;Limerick Leader;Kilkenny People","Freeman's Journal|Freemans Journal;The Nation;Irish Bulletin;Evening Mail|Dublin Evening Mail"]],
+[1,3,"Name a lake (lough) in Ireland.",["Lough Neagh;Lough Derg;Lough Corrib","Lough Erne;Lough Ree;Lough Mask;Lough Leane|Lakes of Killarney;Lough Gill","Lough Conn;Lough Allen;Lough Owel;Lough Ennell;Lough Arrow;Lough Sheelin;Lough Key;Lough Tay|Guinness Lake","Lough Dan;Lough Eske;Lough Melvin;Lough Gur;Lough Hyne|Lough Ine;Lough Carra;Lough Cullin;Lough Derravaragh;Lough Inagh","Lough Gowna;Lough Ramor;Lough Oughter;Lough Inchiquin;Lough Bunny;Lough Beltra;Lough Nafooey;Lough Muckno;Lough Lene","Lough Fea;Lough Veagh;Glencar Lough|Lough Glencar;Lough Furnace;Lough Feeagh;Lough Acoose;Caragh Lake|Lough Caragh;Lough Gartan"]],
+[1,4,"Name a mountain or mountain range in Ireland.",["Carrauntoohil|Carrantuohill;Croagh Patrick|The Reek;Errigal;Mourne Mountains|Mournes|Mourne","Slieve Donard|Donard;Benbulben|Ben Bulben;Wicklow Mountains;MacGillycuddy's Reeks|Macgillycuddys Reeks|Reeks;Galtee Mountains|Galtees","Lugnaquilla|Lug;Mount Brandon|Brandon;Slieve Bloom|Slieve Blooms;Twelve Bens|Twelve Pins;Comeragh Mountains|Comeraghs;Knocknarea;Djouce;Great Sugar Loaf|Sugarloaf|Sugar Loaf;Mount Leinster;Nephin;Galtymore","Slieve League|Sliabh Liag;Muckish;Mangerton;Knockmealdown Mountains|Knockmealdowns;Ballyhoura Mountains|Ballyhouras;Kippure;Slieve Gullion;Sperrin Mountains|Sperrins;Dublin Mountains;Three Rock;Mweelrea;Cuilcagh","Silvermines;Slievenamon|Slievenamon;Blackstairs Mountains|Blackstairs;Devil's Bit|Devils Bit;Partry Mountains;Maumturks;Benbaun;Purple Mountain;Torc Mountain;Hungry Hill","Slieve Felim;Arra Mountains;Truskmore;Slieve Anierin;Knocklayd;Slieve Snaght;Tonelagee;Seefin"]],
+[1,3,"Name a river in Ireland.",["Shannon;Liffey;Lee","Boyne;Corrib;Barrow;Suir;Nore;Slaney;Blackwater","Lagan;Foyle;Bann;Moy;Erne;Dodder;Tolka;Fergus;Suck","Inny;Maigue;Feale;Laune;Bandon;Avoca;Garavogue;Owenmore","Brosna;Deel;Camlin;Mulkear;Ilen;Funshion;Awbeg;Dargle","Fane;Glyde;Dee;Annalee;Finn;Mourne;Roe;Faughan"]],
+[2,3,"Name an Irish solo singer.",["Hozier;Sinéad O'Connor|Sinead O'Connor;Enya;Van Morrison;Christy Moore;Dermot Kennedy","Daniel O'Donnell;Niall Horan;Ronan Keating;Luke Kelly;Imelda May;Gavin James;Damien Rice;Rory Gallagher;Bob Geldof","Mary Black;Dolores Keane;Mary Coughlan;Brian Kennedy;Johnny Logan;Dana;Foy Vance;Glen Hansard;Lisa Hannigan;CMAT;Samantha Mumba;Nathan Carter","Paul Brady;Luka Bloom;Finbar Furey;Gilbert O'Sullivan;Chris de Burgh;Mundy;Phil Lynott;Róisín Murphy|Roisin Murphy;Wallis Bird;Mick Flannery;Allie Sherlock","Margo|Margo O'Donnell;Big Tom;Joe Dolan;Brendan Shine;Dickie Rock;Red Hurley;Susan McCann;Philomena Begley;Derek Ryan;Mike Denver","Seosamh Ó hÉanaí|Joe Heaney;Margaret Barry;Delia Murphy;John McCormack|Count John McCormack;Frank Patterson;Josef Locke;Bridie Gallagher"]],
+[2,4,"Name a film set or shot in Ireland.",["The Banshees of Inisherin|Banshees of Inisherin|Banshees;The Quiet Man;Brooklyn;Belfast;Braveheart","Michael Collins;The Commitments;Sing Street;Once;The Wind That Shakes the Barley;P.S. I Love You|PS I Love You;Leap Year;Star Wars: The Last Jedi|The Last Jedi|Star Wars;Saving Private Ryan","My Left Foot;The Field;In the Name of the Father;The Snapper;The Van;Waking Ned|Waking Ned Devine;Intermission;Calvary;The Guard;Kneecap;The Quiet Girl|An Cailín Ciúin","Adam & Paul|Adam and Paul;Garage;Ryan's Daughter|Ryans Daughter;The Magdalene Sisters;Philomena;Hunger;'71|71;The Secret of Kells;Song of the Sea;Wolfwalkers;Small Things Like These","Into the West;The Butcher Boy;The Crying Game;Angela's Ashes|Angelas Ashes;Veronica Guerin;Evelyn;Breakfast on Pluto;Darby O'Gill and the Little People|Darby O'Gill;Far and Away","Man of Aran;Odd Man Out;The Dawning;Poitín|Poitin;Budawanny;The Informer;Barry Lyndon;Excalibur;Shake Hands with the Devil"]],
+[2,3,"Name an instrument played in Irish traditional music.",["Fiddle|Violin;Tin whistle|Whistle|Penny whistle;Bodhrán|Bodhran;Uilleann pipes|Uillean pipes|Pipes","Harp;Accordion|Button accordion|Box;Flute;Banjo","Concertina;Bouzouki;Guitar;Mandolin","Spoons;Bones;Low whistle;Piano","Melodeon;Harmonica|Mouth organ;Lambeg drum|Lambeg;Piano accordion","Hammered dulcimer|Dulcimer;Jaw harp|Jew's harp"]],
+[3,3,"Name a President of Ireland.",["Michael D. Higgins|Michael D Higgins|Michael D;Mary Robinson;Mary McAleese;Catherine Connolly","Éamon de Valera|Eamon de Valera|De Valera|Dev;Douglas Hyde","Patrick Hillery|Paddy Hillery","Erskine Childers|Erskine H. Childers","Seán T. O'Kelly|Sean T O'Kelly","Cearbhall Ó Dálaigh|Cearbhall O Dalaigh"]],
+[3,4,"Name a battle, siege or rebellion from Irish history.",["Battle of the Boyne|Boyne;Easter Rising|1916 Rising|1916;War of Independence","Civil War;Battle of Clontarf|Clontarf;1798 Rebellion|1798|Rising of 1798;Battle of Kinsale|Kinsale;Siege of Derry","Battle of Aughrim|Aughrim;Siege of Limerick;Vinegar Hill;Siege of Drogheda|Drogheda;Young Irelander Rebellion|1848 Rebellion|1848;Fenian Rising|1867 Rising|1867;Kilmichael Ambush|Kilmichael","Battle of the Yellow Ford|Yellow Ford;Nine Years' War|Nine Years War;Battle of New Ross|New Ross;Battle of Ballinamuck|Ballinamuck;Races of Castlebar|Battle of Castlebar;Emmet's Rising|Emmets Rising|1803 Rising|1803;Battle of Benburb|Benburb;Siege of Athlone","Battle of Antrim;Battle of Ballynahinch;Desmond Rebellions|Desmond Rebellion;Silken Thomas Rebellion|Kildare Rebellion;Rebellion of 1641|1641 Rebellion|1641;Battle of Knockdoe|Knockdoe;Battle of Rathmines|Rathmines;Siege of Wexford","Battle of Faughart|Faughart;Battle of Moyry Pass|Moyry Pass;Battle of Callann|Callann;Battle of Dysert O'Dea|Dysert O'Dea;Battle of Glenmama|Glenmama;Battle of Scarrifholis|Scarrifholis;Battle of Knocknanuss|Knocknanuss"]],
+[3,5,"Name an Irish high king, chieftain or Gaelic leader.",["Brian Boru|Brian Bóruma;Hugh O'Neill;Grace O'Malley|Granuaile|Gráinne Mhaol","Red Hugh O'Donnell|Hugh Roe O'Donnell;Niall of the Nine Hostages|Niall Noígíallach;Owen Roe O'Neill|Eoghan Ruadh Ó Néill;Dermot MacMurrough|Diarmait Mac Murchada;Shane O'Neill","Rory O'Connor|Ruaidrí Ua Conchobair;Máel Sechnaill|Malachy;Cormac mac Airt;Turlough O'Connor|Toirdelbach Ua Conchobair;Art MacMurrough Kavanagh|Art MacMurrough;Fiach MacHugh O'Byrne;Sorley Boy MacDonnell","Rory O'Donnell;Silken Thomas;Garret Mór FitzGerald|Great Earl of Kildare|Garret More;Donal Cam O'Sullivan Beare|O'Sullivan Beare;Phelim O'Neill;Cathal Crobhdearg","Conn of the Hundred Battles|Conn Cétchathach;Brian Ua Néill|Brian O'Neill;Domnall Ua Lochlainn;Muirchertach Ua Briain;Feidlimid mac Crimthainn","Lóegaire mac Néill|Laoghaire;Diarmait mac Cerbaill;Tuathal Techtmar;Flann Sinna"]],
+[4,3,"Name a county that has won the All-Ireland Senior Hurling Championship.",["Kilkenny;Cork;Tipperary|Tipp","Limerick;Clare;Galway","Wexford;Offaly;Waterford","Dublin","Laois","Kerry;London"]],
+[4,3,"Name a man who has played rugby for Ireland.",["Brian O'Driscoll|BOD;Johnny Sexton|Jonathan Sexton;Paul O'Connell;Ronan O'Gara|ROG","Peter O'Mahony;Tadhg Furlong;Conor Murray;Rob Kearney;Gordon D'Arcy;Keith Earls;Jamie Heaslip;Rory Best;Cian Healy;Tadhg Beirne;Bundee Aki;James Lowe;Caelan Doris;Garry Ringrose;Dan Sheehan;Josh van der Flier|JVDF","Tommy Bowe;Sean O'Brien;Shane Horgan;Denis Hickie;Geordan Murphy;Donncha O'Callaghan;David Wallace;Stephen Ferris;Andrew Trimble;Mack Hansen;Hugo Keenan;Jamison Gibson-Park;Robbie Henshaw;Iain Henderson;Sam Prendergast;Jack Crowley","Keith Wood;Malcolm O'Kelly;Peter Stringer;Girvan Dempsey;John Hayes;Marcus Horan;Jerry Flannery;Simon Zebo;Devin Toner;CJ Stander;Jacob Stockdale;Ronan Kelleher;Joey Carbery","Mike Gibson;Willie John McBride;Tony Ward;Ollie Campbell;Moss Keane;Fergus Slattery;Donal Lenihan;Brendan Mullin;Simon Geoghegan;Paddy Johns;Eric Elwood","Jack Kyle;Tom Kiernan;Ken Kennedy;Phil Orr;Ciaran Fitzgerald;Mick Galwey;Noel Murphy;Syd Millar"]],
+[4,4,"Name a horse racecourse in Ireland (past or present).",["Leopardstown;Punchestown;Galway|Ballybrit;Fairyhouse;The Curragh|Curragh","Listowel;Killarney;Navan;Naas;Down Royal;Tramore;Laytown","Gowran Park|Gowran;Cork Racecourse|Mallow|Cork;Dundalk;Thurles;Tipperary;Limerick;Clonmel","Downpatrick;Sligo;Ballinrobe;Bellewstown;Wexford;Kilbeggan;Roscommon","Tralee;Phoenix Park;Baldoyle;The Maze|Maze",""]],
+[5,4,"Name an Irish-language word that's commonly used in English in Ireland.",["Craic;Sláinte|Slainte;Grá|Gra;Garda|Gardaí|Gardai","Taoiseach;Plámás|Plamas;Ciotóg|Ciotog|Kitog;Gaeltacht;Dáil|Dail;Céilí|Ceili;Fáilte|Failte","Amadán|Amadan|Omadhaun;Ráiméis|Raimeis;Sleeveen|Slíbhín;Boreen|Bóithrín;Shebeen|Síbín;Gombeen;Leprechaun|Leipreachán;Banshee|Bean sí","Ochón|Ochone;Seanchaí|Seanchai|Shanachie;Gossoon|Garsún;Colleen|Cailín;Smithereens|Smidiríní;Galore|Go leor;Poitín|Poitin|Poteen;Flaithiúlach|Flahoolick","Brogue|Bróg;Slogan;Whiskey|Uisce beatha;Clabber;Dudeen|Dúidín;Bawn|Bán","Pus|Puss;Gob;Spalpeen|Spailpín;Keening|Caoineadh;Cnáimhseáil|Cnaimhseail;Meas"]],
+[5,4,"Name a figure from Irish mythology or folklore.",["Fionn mac Cumhaill|Finn McCool|Finn MacCool|Fionn;Cú Chulainn|Cuchulainn|Cuchulain|Setanta;Oisín|Oisin;Children of Lir|Lir","Queen Medb|Maeve|Medb|Queen Maeve;Niamh;Diarmuid|Diarmuid Ua Duibhne;Gráinne|Grainne;Deirdre|Deirdre of the Sorrows;The Dagda|Dagda;Banshee","Lugh;Balor;The Morrígan|Morrigan;Fionnuala;Aengus|Aonghus|Óengus;Manannán mac Lir|Manannan;Conchobar mac Nessa|Conor mac Nessa;Fergus mac Róich|Fergus","Danu;Nuada;Ferdia|Fer Diad;Emer;Oscar;Goll mac Morna|Goll;Dian Cécht|Diancecht;Étaín|Etain;Cathbad;Amergin|Amairgen","Ériu|Eriu;Banba;Fódla|Fodla;Badb;Macha;Scáthach|Scathach;Aífe|Aoife;Bodb Dearg;Midir;Conall Cernach","Goibniu;Credne;Luchta;Cailleach|Cailleach Bhéarra;Crom Cruach;Tuan mac Cairill;Fintan mac Bóchra;Ailill"]],
+[5,3,"Name an Irish surname that starts with O'.",["O'Brien;O'Connor;O'Sullivan;O'Neill","O'Reilly;O'Donnell;O'Connell;O'Mahony|O'Mahoney;O'Leary;O'Shea;O'Callaghan","O'Dwyer;O'Keeffe|O'Keefe;O'Driscoll;O'Rourke;O'Toole;O'Byrne;O'Grady;O'Malley;O'Hara;O'Donoghue|O'Donohue","O'Flaherty;O'Kelly;O'Halloran;O'Hanlon;O'Dowd;O'Carroll;O'Meara|O'Mara;O'Farrell;O'Gorman;O'Loughlin;O'Regan;O'Riordan","O'Dea;O'Higgins;O'Hagan;O'Doherty;O'Gara;O'Hare;O'Kane;O'Boyle;O'Herlihy;O'Moore","O'Daly;O'Fallon;O'Kennedy;O'Heffernan;O'Duffy;O'Mulrooney;O'Flynn"]],
+[6,3,"Name an element on the periodic table.",["Oxygen;Hydrogen;Carbon;Gold;Iron;Helium","Nitrogen;Silver;Copper;Sodium;Calcium;Lead;Zinc;Uranium;Neon","Potassium;Magnesium;Aluminium|Aluminum;Chlorine;Mercury;Platinum;Tin;Lithium;Sulphur|Sulfur;Plutonium;Titanium","Fluorine;Phosphorus;Silicon;Argon;Nickel;Cobalt;Radon;Iodine;Chromium;Tungsten;Boron;Krypton;Xenon;Arsenic;Manganese","Bromine;Barium;Cadmium;Beryllium;Radium;Selenium;Strontium;Caesium|Cesium;Bismuth;Antimony;Palladium;Osmium;Iridium;Vanadium;Gallium;Germanium;Polonium;Americium;Einsteinium","Hafnium;Rhenium;Ruthenium;Rhodium;Scandium;Yttrium;Zirconium;Niobium;Molybdenum;Technetium;Indium;Tellurium;Lanthanum;Cerium;Praseodymium;Neodymium;Promethium;Samarium;Europium;Gadolinium;Terbium;Dysprosium;Holmium;Erbium;Thulium;Ytterbium;Lutetium;Tantalum;Thallium;Astatine;Francium;Actinium;Thorium;Protactinium;Neptunium;Curium;Berkelium;Californium;Fermium;Mendelevium;Nobelium;Lawrencium;Rutherfordium;Dubnium;Seaborgium;Bohrium;Hassium;Meitnerium;Darmstadtium;Roentgenium;Copernicium;Nihonium;Flerovium;Moscovium;Livermorium;Tennessine;Oganesson;Rubidium"]],
+[6,3,"Name a country in Africa.",["Egypt;South Africa;Nigeria;Kenya;Morocco;Ethiopia","Ghana;Algeria;Tunisia;Libya;Uganda;Tanzania;Zimbabwe;Sudan;Somalia;Senegal","Cameroon;Angola;Mozambique;Zambia;Namibia;Botswana;Madagascar;Rwanda;Ivory Coast|Côte d'Ivoire|Cote d'Ivoire;Mali;Democratic Republic of the Congo|DRC|DR Congo|Congo;Sierra Leone;Liberia;Malawi","Niger;Chad;Gambia|The Gambia;Eritrea;South Sudan;Burkina Faso;Guinea;Mauritania;Gabon;Togo;Benin;Lesotho;Eswatini|Swaziland;Mauritius;Cape Verde|Cabo Verde;Seychelles;Burundi;Djibouti;Republic of the Congo","Equatorial Guinea;Guinea-Bissau|Guinea Bissau;Central African Republic|CAR","Comoros;São Tomé and Príncipe|Sao Tome and Principe|Sao Tome"]],
+[6,4,"Name a breed of cattle.",["Friesian|Holstein|Holstein Friesian;Aberdeen Angus|Angus|Black Angus;Hereford;Charolais","Limousin;Simmental;Belgian Blue;Jersey;Kerry","Shorthorn;Highland|Highland cattle;Dexter;Saler|Salers;Blonde d'Aquitaine|Blonde;Montbéliarde|Montbeliarde;Parthenaise","Ayrshire;Brown Swiss;Guernsey;Galloway|Belted Galloway;Longhorn|Texas Longhorn;Wagyu;Droimeann;Irish Moiled|Moiled","Normande;Piedmontese;Brahman;Red Poll;Welsh Black;Devon;Sussex;Lincoln Red;Fleckvieh;Norwegian Red","Bazadaise;Aubrac;Gelbvieh;Chianina;Zebu;Ankole-Watusi|Ankole|Watusi;Romagnola;Maine-Anjou"]]
+];
+const ROUTES=[
+["Southern coast",[["Kilkenny Castle",52.65,-7.25],["Dungarvan",52.09,-7.62],["Cobh",51.85,-8.30],["Kinsale",51.71,-8.52],["Baltimore",51.48,-9.37]]],
+["Wild Atlantic Way",[["Malin Head",55.38,-7.37],["Benbulben",54.37,-8.46],["Croagh Patrick",53.76,-9.66],["Cliffs of Moher",52.97,-9.43],["Skellig Michael",51.77,-10.54]]],
+["Eastern seaboard",[["Giant's Causeway",55.24,-6.51],["Belfast",54.60,-5.93],["Newgrange",53.69,-6.48],["Glendalough",53.01,-6.33],["Hook Head",52.12,-6.93]]],
+["Heart of Ireland",[["GPO, Dublin",53.35,-6.26],["Hill of Tara",53.58,-6.61],["Clonmacnoise",53.33,-7.99],["Rock of Cashel",52.52,-7.89],["Blarney",51.93,-8.57]]],
+["Connemara & Mayo",[["Galway",53.27,-9.05],["Inis Mór",53.12,-9.72],["Roundstone",53.40,-9.92],["Kylemore Abbey",53.56,-9.89],["Achill",53.96,-10.0]]],
+["Kingdom road",[["Mizen Head",51.45,-9.82],["Gougane Barra",51.84,-9.32],["Killarney",52.06,-9.50],["Dingle",52.14,-10.27],["Loop Head",52.56,-9.93]]],
+["Northern lights",[["Carlingford",54.04,-6.19],["Marble Arch Caves",54.26,-7.81],["Glenveagh",55.04,-7.97],["Derry",55.0,-7.32],["Dunluce",55.21,-6.58]]]
+];
+const COAST=[[55.38,-7.37],[55.25,-6.95],[55.17,-6.85],[55.21,-6.65],[55.21,-6.24],[55.22,-6.15],[54.85,-5.8],[54.67,-5.75],[54.55,-5.45],[54.35,-5.53],[54.23,-5.66],[54.21,-5.88],[54.02,-6.08],[53.95,-6.3],[53.79,-6.22],[53.61,-6.17],[53.38,-6.06],[53.27,-6.09],[52.97,-5.99],[52.79,-6.14],[52.56,-6.2],[52.33,-6.4],[52.17,-6.36],[52.12,-6.93],[52.15,-7.0],[52.15,-7.15],[52.08,-7.6],[51.95,-7.85],[51.82,-8.0],[51.8,-8.27],[51.6,-8.53],[51.6,-8.9],[51.48,-9.37],[51.45,-9.82],[51.68,-9.45],[51.6,-10.15],[51.8,-10.4],[52.05,-9.95],[52.1,-10.48],[52.27,-10.2],[52.4,-9.93],[52.56,-9.93],[52.68,-9.65],[52.85,-9.45],[52.97,-9.43],[53.15,-9.27],[53.26,-9.05],[53.24,-9.3],[53.3,-9.85],[53.4,-10.23],[53.49,-10.05],[53.6,-9.9],[53.77,-9.8],[53.97,-10.25],[54.22,-10.05],[54.3,-10.0],[54.33,-9.8],[54.33,-9.35],[54.22,-9.2],[54.3,-8.55],[54.47,-8.45],[54.62,-8.2],[54.63,-8.7],[54.66,-8.78],[54.72,-8.75],[54.95,-8.45],[55.15,-8.28],[55.22,-7.98],[55.27,-7.63],[55.15,-7.5],[55.28,-7.5]];
+const P=(la,lo)=>[((lo+10.7)*59.5).toFixed(1),((55.6-la)*100).toFixed(1)];
+const DAYMAX=700,SECS=25,EASY=2;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const rnd=n=>Math.floor(Math.random()*n);
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+
+// ---- matching: forgiving of spelling, fadas, missing words and partial names ----
+const STOP=new Set("the of and st saint county co lough loch lake river mount mountain mountains castle island islands fm battle siege a an".split(" "));
+const WSTOP=new Set([...STOP,"irish","great","little","sunday","daily","evening","north","south","rebellion","rising"]);
+const base=s=>s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/&/g," and ").replace(/['’`.]/g,"").replace(/[^a-z0-9]+/g," ").trim();
+const strict=s=>base(s).replace(/ /g,"");
+const loose=s=>base(s).split(" ").filter(w=>w&&!STOP.has(w)).join("")||strict(s);
+const words=s=>base(s).split(" ").filter(w=>w.length>=4&&!WSTOP.has(w));
+function lev(a,b){if(Math.abs(a.length-b.length)>3)return 9;const d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return d[b.length]}
+const tolFor=n=>n<4?0:n<7?1:n<11?2:3;
+const cache=new Map();
+function build(q){if(cache.has(q))return cache.get(q);const items=[];
+  q[3].forEach((s,t)=>s&&s.split(";").forEach(a=>{const al=a.split("|");const keys=new Set(),ws=new Set();
+    al.forEach(x=>{keys.add(strict(x));keys.add(loose(x));words(x).forEach(w=>ws.add(w))});items.push({name:al[0],t,keys,ws})}));
+  cache.set(q,items);return items}
+let curIn="";
+function pickOne(hits){let u=[...new Set(hits)];if(u.length>1){const fw=base(curIn).split(" ")[0];let bd=99,b=[];for(const it of u){const w=base(it.name).split(" ")[0];let p=0;while(p<w.length&&w[p]===fw[p])p++;const d=lev(fw,w)*10-p;if(d<bd){bd=d;b=[it]}else if(d===bd)b.push(it)}if(b.length===1&&bd<=20)u=b}
+  return u.length===1?{it:u[0],close:true}:u.length?{amb:true}:null}
+function match(q,input){curIn=input;const items=build(q),s=strict(input),l=loose(input);if(!s)return null;
+  let h=items.filter(it=>it.keys.has(s)||it.keys.has(l));if(h.length)return{it:h[0]};
+  if(l.length>=4){const r=pickOne(items.filter(it=>it.ws.has(l)));if(r)return r}
+  if(l.length>=4){let best=0;h=[];for(const it of items)for(const k of it.keys){if(k.length>=4&&(k.startsWith(l)||l.includes(k))){const sc=l.includes(k)?k.length:l.length;if(sc>best){best=sc;h=[it]}else if(sc===best)h.push(it)}}const r=pickOne(h);if(r)return r}
+  const tol=tolFor(l.length);
+  if(tol){let bd=99;h=[];for(const it of items)for(const k of it.keys){const d=lev(l,k);if(d<bd){bd=d;h=[it]}else if(d===bd)h.push(it)}if(bd<=tol){const r=pickOne(h);if(r)return r}}
+  const iw=words(input).filter(w=>w.length>=5);
+  if(iw.length){let bd=99;h=[];for(const it of items)for(const w of it.ws)for(const x of iw){const d=lev(x,w);if(d<bd){bd=d;h=[it]}else if(d===bd)h.push(it)}if(bd<=(iw[0].length>=8?2:1)){const r=pickOne(h);if(r)return r}}
+  return null}
+
+// ---- rounds: 2 warm-up questions then 5 harder ones; solo or pass-and-play ----
+const now=new Date();const dKey=`${now.getFullYear()}-${now.getMonth()+1}-${now.getDate()}`;
+const COLS=["#f2b705","#e4572e","#2f9be0","#b56bd6","#3fb68b","#ff8fb1"];
+let qs,route,players=[],qi=0,pi=0,timer=null;
+let names=store.get("laneway-names")||["Player 1"];
+function pickQs(){const seen=store.get("laneway-seen")||[];const cats=shuffle([0,1,2,3,4,5,6]);
+  const picks=cats.map((c,ix)=>{const pool=Q.map((q,i)=>({q,i})).filter(o=>o.q[0]===c);
+    const want=pool.filter(o=>ix<EASY?o.q[1]<=2:o.q[1]>=3);const fresh=want.filter(o=>!seen.includes(o.i));
+    const from=fresh.length?fresh:want.length?want:pool;return from[rnd(from.length)]});
+  picks.sort((a,b)=>a.q[1]-b.q[1]);qs=picks.map(o=>o.q);
+  store.set("laneway-seen",[...seen,...picks.map(o=>o.i)].slice(-30));
+  const last=store.get("laneway-route");let r;do{r=rnd(ROUTES.length)}while(r===last&&ROUTES.length>1);store.set("laneway-route",r);route=ROUTES[r]}
+function newRound(){pickQs();players=names.map((n,i)=>({name:n,col:COLS[i],ans:[],shown:0}));qi=0;pi=0;drawMap();hud();setup()}
+const multi=()=>players.length>1;
+const arm=(id,fn)=>{const b=$(id),t=performance.now();b.focus();b.onclick=()=>{if(performance.now()-t>400)fn()}};
+const total=p=>p.ans.reduce((s,a)=>s+a.km,0);
+
+// ---- map ----
+const svg=$("#map");let L=0,lmPos=[];
+function drawMap(){const d="M"+route[1].map(l=>P(l[1],l[2]).join(" ")).join("L");const n=players.length;
+const off=i=>((i-(n-1)/2)*4.5).toFixed(1);
+svg.innerHTML=`<path d="M${COAST.map(p=>P(...p).join(" ")).join("L")}Z" fill="var(--land)" stroke="var(--land2)" stroke-width="2" stroke-linejoin="round"/>
+<path d="${d}" fill="none" stroke="var(--ink)" stroke-opacity=".35" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round" stroke-linejoin="round"/>
+${players.map((p,i)=>`<path class="trail" d="${d}" transform="translate(${off(i)} ${off(i)})" fill="none" stroke="${p.col}" stroke-width="${n>1?3.5:5}" stroke-linecap="round" stroke-linejoin="round"/>`).join("")}
+<g id="lms">${route[1].map((l,i)=>{const[x,y]=P(l[1],l[2]);const left=+x>220;return`<g class="lm"><circle cx="${x}" cy="${y}" r="6" fill="var(--card)" stroke="var(--ink)" stroke-width="2" data-i="${i}"/><text x="${+x+(left?-10:10)}" y="${+y+4}" text-anchor="${left?"end":"start"}">${esc(l[0])}</text></g>`}).join("")}</g>
+${players.map((p,i)=>`<g class="walker" data-off="${off(i)}"><circle r="${n>1?9:11}" fill="${p.col}" stroke="#10263a" stroke-width="2.5"/><text text-anchor="middle" dy="4" font-size="10" font-weight="800" fill="#10263a">${n>1?esc(p.name.trim().charAt(0).toUpperCase()):""}</text></g>`).reverse().join("")}`;
+$("#routeName").textContent=route[0];
+const t0=svg.querySelector(".trail");L=t0.getTotalLength();svg.querySelectorAll(".trail").forEach(t=>t.style.strokeDasharray=L);
+lmPos=[];let acc=0;const pts=route[1].map(l=>P(l[1],l[2]).map(Number));pts.forEach((p,i)=>{if(i)acc+=Math.hypot(p[0]-pts[i-1][0],p[1]-pts[i-1][1]);lmPos.push(acc)});
+players.forEach((p,i)=>{p.shown=0;moveTo(i,false)});board()}
+function moveTo(i,anim){const p=players[i],trail=svg.querySelectorAll(".trail")[i],w=[...svg.querySelectorAll(".walker")].reverse()[i];
+  const target=Math.min(total(p)/DAYMAX,1)*L,from=p.shown,t0=performance.now(),dur=anim?900:0;
+  const step=t=>{const k=dur?Math.min((t-t0)/dur,1):1;const len=from+(target-from)*(1-Math.pow(1-k,3));p.shown=len;
+    trail.style.strokeDashoffset=L-len;const pt=trail.getPointAtLength(len),o=+w.dataset.off;w.setAttribute("transform",`translate(${pt.x+o},${pt.y+o})`);
+    const lead=Math.max(...players.map(x=>x.shown));document.querySelectorAll("#lms circle").forEach(c=>c.setAttribute("fill",lmPos[c.dataset.i]<=lead+0.5?"var(--gorse)":"var(--card)"));
+    if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
+function board(){$("#score").innerHTML=multi()?players.map(p=>`<span class="chip"><i style="background:${p.col}"></i>${esc(p.name)}<b>${total(p)} km</b></span>`).join(""):""}
+
+// ---- stats ----
+function bestToday(){const b=store.get("laneway-best");return b&&b.d===dKey?b:{d:dKey,km:0,n:0}}
+function logRound(){const b=bestToday();store.set("laneway-best",{d:dKey,km:Math.max(b.km,...players.map(total)),n:b.n+1})}
+function hud(){$("#best").textContent=bestToday().km;$("#rounds").textContent=bestToday().n}
+
+// ---- screens ----
+const panel=$("#panel");
+const dots=()=>`<div class="dots">${qs.map((_,i)=>`<span class="dot ${i<qi?"on":i===qi?"now":""}"></span>`).join("")}</div>`;
+const tierGrid=()=>`<div class="tiers">${TIERS.map(t=>`<div class="tier"><span>${t.n}</span><b>${t.km} km</b></div>`).join("")}</div>`;
+function setup(){panel.innerHTML=`${dots()}<div class="cat">Round ${bestToday().n+1} today · ${esc(route[0])}</div>
+<p class="q">Who's playing?</p>
+<div id="pl">${names.map((n,i)=>`<div class="prow"><i style="background:${COLS[i]}"></i><label class="sr" for="pn${i}">Player ${i+1} name</label><input id="pn${i}" value="${esc(n)}" maxlength="16">${names.length>1?`<button class="btn alt x" data-rm="${i}" aria-label="Remove ${esc(n)}">✕</button>`:""}</div>`).join("")}</div>
+<div class="row">${names.length<4?`<button class="btn alt" id="add">Add a player</button>`:""}<button class="btn go" id="start">Start ${names.length>1?"pass and play":"solo round"}</button></div>
+<p class="note">${names.length>1?"Everyone gets the same question in turn. Pass the phone along; answers stay hidden until everyone has gone. Two warm-ups, then five harder questions.":"Seven questions, one from each category. Two warm-ups, then five harder ones. Add a player to play pass and play on one phone."} Spelling doesn't need to be perfect.</p><div class="online" id="onl"></div>`;
+const grab=()=>{names=names.map((_,i)=>($("#pn"+i).value.trim()||`Player ${i+1}`).slice(0,16))};
+panel.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{grab();names.splice(+b.dataset.rm,1);store.set("laneway-names",names);players=names.map((n,i)=>({name:n,col:COLS[i],ans:[],shown:0}));drawMap();setup()});
+const add=$("#add");if(add)add.onclick=()=>{grab();names.push(`Player ${names.length+1}`);store.set("laneway-names",names);players=names.map((n,i)=>({name:n,col:COLS[i],ans:[],shown:0}));drawMap();setup();$("#pn"+(names.length-1)).select()};
+renderOnl();
+$("#start").onclick=()=>{grab();store.set("laneway-names",names);players=names.map((n,i)=>({name:n,col:COLS[i],ans:[],shown:0}));drawMap();qi=0;pi=0;turn()}}
+function turn(){if(!multi())return ask();const p=players[pi];
+panel.innerHTML=`${dots()}<div class="cat">Question ${qi+1} of ${qs.length} · ${CATS[qs[qi][0]]}</div>
+<div class="hand"><span class="av" style="background:${p.col}">${esc(p.name.charAt(0).toUpperCase())}</span><p class="q">Pass to ${esc(p.name)}</p><p>Everyone else, look away. The ${SECS}-second timer starts when ${esc(p.name)} taps Ready.</p>
+<button class="btn go" id="rdy">I'm ${esc(p.name)}, ready</button></div>`;arm("#rdy",ask)}
+function ask(done){if(typeof done!=="function")done=lock;const q=qs[qi],p=players[pi];let left=SECS*10;if(innerWidth<820)setTimeout(()=>panel.scrollIntoView({block:"start"}),0);
+panel.innerHTML=`${dots()}<div class="cat">${multi()?`<span class="tag" style="background:${p.col}">${esc(p.name)}</span> `:""}${CATS[q[0]]} · question ${qi+1} of ${qs.length}</div><p class="q">${esc(q[2])}</p>
+<div class="timer" id="tm"><i></i></div><form id="f"><label for="ans" class="sr">Your answer</label><input id="ans" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Type your answer"><button class="btn">Go</button></form><div class="msg" id="msg">${SECS} seconds</div>${tierGrid()}`;
+const inp=$("#ans"),msg=$("#msg");inp.focus();let hold=0;
+clearInterval(timer);timer=setInterval(()=>{left--;$("#tm i").style.width=left/(SECS*10)*100+"%";$("#tm").classList.toggle("low",left<60);
+  if(hold>0)hold--;else if(left%10===0)msg.textContent=Math.ceil(left/10)+" seconds";if(left<=0){clearInterval(timer);done(null)}},100);
+$("#f").onsubmit=e=>{e.preventDefault();const v=inp.value.trim();if(!v)return;const m=match(q,v);
+  if(m&&m.it){clearInterval(timer);done(m)}else{hold=15;msg.textContent=m&&m.amb?`“${v}” could be more than one answer. Be a bit more specific.`:`“${v}” isn't on our list. Try another.`;inp.classList.remove("shake");void inp.offsetWidth;inp.classList.add("shake");inp.select()}}}
+function lock(m){const it=m&&m.it,q=qs[qi];players[pi].ans[qi]=it?{q:q[2],a:it.name,t:it.t,km:TIERS[it.t].km,close:m.close}:{q:q[2],a:"",t:-1,km:0};
+  if(multi()&&pi<players.length-1){const p=players[pi];pi++;
+    panel.innerHTML=`${dots()}<div class="hand"><span class="av" style="background:${p.col}">✓</span><p class="q">${it?"Answer locked in":"Time's up"}</p><p>${esc(p.name)}, keep it to yourself. Next up: ${esc(players[pi].name)}.</p><button class="btn go" id="nx">Pass it on</button></div>`;arm("#nx",turn)}
+  else reveal()}
+function reveal(){const cq=qi,q=qs[qi];if(qi===qs.length-1)logRound();players.forEach((_,i)=>moveTo(i,true));board();hud();
+const used=new Set(players.map(p=>p.ans[qi].a));const rare=build(q).filter(i=>i.t>=4&&!used.has(i.name)).slice(0,3).map(i=>i.name);
+const card=p=>{const a=p.ans[cq],T=TIERS[a.t];return a.a?`<div class="res"><div class="badge" style="background:${T.c}">+${T.km}</div><div><h3>${multi()?`<span class="tag" style="background:${p.col}">${esc(p.name)}</span> `:""}${esc(a.a)} · ${T.n}</h3><p>That's ${T.d}.${a.close?" (Close enough, so it counts.)":""}</p></div></div>`
+:`<div class="res"><div class="badge" style="background:var(--miss)">0</div><div><h3>${multi()?`<span class="tag" style="background:${p.col}">${esc(p.name)}</span> `:""}Out of time</h3><p>Stays put for this one.</p></div></div>`};
+qi++;
+panel.innerHTML=`${dots()}<div class="cat">${CATS[q[0]]}${multi()?" · the reveal":""}</div><p class="q">${esc(q[2])}</p><div class="cards">${players.map(card).join("")}</div>
+${rare.length?`<p class="note">Rarer answers: ${rare.map(esc).join(", ")}</p>`:""}
+<div class="row"><button class="btn go" id="nx">${qi<qs.length?"Next question":"See the results"}</button></div>`;arm("#nx",()=>{if(qi>=qs.length)return finish();pi=0;turn()})}
+function shareText(){return`Laneway · ${route[0]}\n`+players.map(p=>`${multi()?p.name+": ":""}${total(p)} km ${p.ans.map(a=>a.t<0?"⬛":EMO[a.t]).join("")}`).join("\n")}
+function finish(){clearInterval(timer);hud();const reachedBy=p=>lmPos.filter(x=>x<=Math.min(total(p)/DAYMAX,1)*L+0.5).length;
+const rank=[...players].sort((a,b)=>total(b)-total(a));const top=total(rank[0]);const winners=rank.filter(p=>total(p)===top);
+panel.innerHTML=`${dots()}<div class="cat">Round ${bestToday().n} done · ${esc(route[0])}</div>
+${multi()?`<p class="q">${winners.length>1?"It's a draw between "+winners.map(p=>esc(p.name)).join(" and "):esc(rank[0].name)+" wins"}</p>
+<ol class="stand">${rank.map(p=>`<li><i style="background:${p.col}"></i><span>${esc(p.name)}</span><span class="sub">${reachedBy(p)} landmark${reachedBy(p)===1?"":"s"}</span><b>${total(p)} km</b></li>`).join("")}</ol>`
+:`<div class="big">${top} km</div><p style="margin:6px 0 0">You passed ${reachedBy(rank[0])} of ${route[1].length} landmarks.</p>`}
+<ul class="list">${qs.map((q,i)=>`<li><span class="qq">${esc(q[2])}</span>${players.map(p=>{const a=p.ans[i];return`<span>${multi()?`<i class="pip" style="background:${p.col}"></i>`:""}${a.a?esc(a.a):"No answer"}</span><span class="km">${a.km} km</span>`}).join("")}</li>`).join("")}</ul>
+<div class="row"><button class="btn go" id="again">${multi()?"Rematch":"Play another round"}</button><button class="btn alt" id="cp">Copy result</button><button class="btn alt" id="who">Change players</button></div>
+<p class="note" id="cpm">Each round picks a new route and questions you haven't seen recently. Rarity tiers are curated, not based on live player data.</p>`;
+$("#again").onclick=()=>{pickQs();players.forEach(p=>{p.ans=[]});qi=0;pi=0;drawMap();turn()};
+$("#who").onclick=newRound;
+$("#cp").onclick=async()=>{try{await navigator.clipboard.writeText(shareText());$("#cpm").textContent="Copied. Paste it into your group chat."}catch(e){$("#cpm").textContent=shareText()}}}
+
+// ---- direct phone-to-phone play when hosted on a normal website (PeerJS); the host phone relays everyone's state ----
+function loadPeer(){return new Promise(res=>{if(window.Peer)return res(true);const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js";s.onload=()=>res(!!window.Peer);s.onerror=()=>res(false);document.head.appendChild(s)})}
+function p2pJoin(code,isHost){return new Promise((resolve,reject)=>{
+  const PID="lnwy-gc-"+code;let peer,me,states={},mine={},hs=[],cs=[],conns=new Map(),hostConn=null,done=false,live=true;
+  const snap=()=>Object.entries(states).map(([id,p])=>({peer:id,by:null,isMe:id===me,sameTab:id===me,kind:"viewer",guest:false,presence:p,updatedAt:Date.now()}));
+  const fire=()=>{const ps=snap();hs.forEach(h=>{try{h({peers:ps,joined:[],left:[],updated:[]})}catch(e){}})};
+  const conn=c=>cs.forEach(h=>{try{h(c)}catch(e){}});
+  const broadcast=()=>{const msg={all:states};conns.forEach(c=>{try{c.send(msg)}catch(e){}});fire()};
+  const api={name:code,
+    presence:async patch=>{mine=JSON.parse(JSON.stringify(Object.assign({},mine,patch)));states[me]=mine;if(isHost)broadcast();else{if(hostConn&&hostConn.open)hostConn.send({p:mine});fire()}},
+    peers:snap,onPeers:(h)=>{hs.push(h);setTimeout(fire,0);return()=>{}},
+    onConnection:(h)=>{cs.push(h);setTimeout(()=>h(live),0);return()=>{}},connected:()=>live,
+    leave:async()=>{live=false;try{peer.destroy()}catch(e){}},emit:async()=>{},on:()=>()=>{}};
+  const fail=m=>{if(!done){done=true;try{peer.destroy()}catch(e){}reject(new Error(m))}};
+  setTimeout(()=>fail("timeout"),15000);
+  peer=isHost?new Peer(PID):new Peer();
+  peer.on("error",e=>{const t=e&&e.type;if(!done)fail(t==="unavailable-id"?"taken":t==="peer-unavailable"?"nogame":"network");else if(t==="network"||t==="server-error"){live=false;conn(false)}});
+  peer.on("disconnected",()=>{try{peer.reconnect()}catch(e){}});
+  peer.on("open",id=>{me=id;
+    if(isHost){done=true;
+      peer.on("connection",c=>{c.on("open",()=>{conns.set(c.peer,c);c.send({all:states})});
+        c.on("data",d=>{if(d&&typeof d==="object"&&d.p&&typeof d.p==="object"){states[c.peer]=d.p;broadcast()}});
+        c.on("close",()=>{conns.delete(c.peer);delete states[c.peer];broadcast()})});
+      resolve(api)}
+    else{hostConn=peer.connect(PID,{reliable:true});
+      hostConn.on("open",()=>{if(!done){done=true;resolve(api)}hostConn.send({p:mine})});
+      hostConn.on("data",d=>{if(d&&typeof d==="object"&&d.all&&typeof d.all==="object"){const keep=states[me];states=Object.assign({},d.all);if(keep)states[me]=keep;fire()}});
+      hostConn.on("close",()=>{live=false;conn(false);if(on)lost()})}})})}
+// ---- separate phones: one hosts a game code, others join it; live through the room capability ----
+let room=null,roomState="checking",R=null,on=null;
+const hasClaude=typeof window.claude==="object"&&window.claude&&typeof window.claude.use==="function";
+(hasClaude?window.claude.use("room").catch(()=>null):Promise.resolve(null)).then(async r=>{room=r;if(r)roomState="ok";else roomState=(await loadPeer())?"p2p":"off";renderOnl()});
+const cleanNick=s=>String(s==null?"":s).replace(/[\u0000-\u001f]/g,"").trim().slice(0,16)||"Player";
+const CODECH="abcdefghjkmnpqrstuvwxyz";
+function renderOnl(){const el=$("#onl");if(!el)return;
+  if(roomState==="checking"){el.innerHTML=`<h3>Play on separate phones</h3><p class="note">Checking whether live play is available here…</p>`;return}
+  if(roomState==="off"){el.innerHTML=`<h3>Play on separate phones</h3><p class="note">Live play needs an internet connection. Check your connection and reload the page.</p>`;return}
+  el.innerHTML=`<h3>Play on separate phones</h3><p class="note">Everyone opens this game on their own phone. One person hosts and shares the code; the others join with it.</p>
+  <div class="prow"><label for="onick" class="lbl">Your name</label><input id="onick" maxlength="16" value="${esc(names[0]||"")}"></div>
+  <div class="row"><button class="btn go" id="host">Host a game</button></div>
+  <div class="prow" style="margin-top:12px"><label for="ocode" class="lbl">Game code</label><input id="ocode" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="ABCD"><button class="btn" id="joinb">Join</button></div>
+  <p class="msg" id="omsg"></p>`;
+  const nick=()=>cleanNick($("#onick").value);
+  $("#host").onclick=()=>{let c="";for(let i=0;i<4;i++)c+=CODECH[rnd(CODECH.length)];goOnline(c,true,nick())};
+  $("#joinb").onclick=()=>{const c=$("#ocode").value.trim().toLowerCase();if(!/^[a-z]{4}$/.test(c)){$("#omsg").textContent="Codes are four letters.";return}goOnline(c,false,nick())}}
+function newGameState(){pickQs();return{r:ROUTES.indexOf(route),q:qs.map(q=>Q.indexOf(q)),n:0,ep:Date.now()}}
+async function goOnline(code,isHost,nick){clearInterval(timer);
+  panel.innerHTML=`<div class="hand"><p class="q">Connecting…</p></div>`;
+  try{R=await(room?room.join("lw-"+code):p2pJoin(code,isHost))}catch(e){R=null;setup();const m=e&&e.message;$("#omsg")&&($("#omsg").textContent=m==="nogame"?"No game found with that code. Check it, or ask the host to tap Host a game first.":m==="taken"?"That code is busy. Tap Host a game again.":"Couldn't connect. Check your internet and try again.");return}
+  names[0]=nick;store.set("laneway-names",names);
+  on={code,isHost,nick,ep:0,a:[],view:"",g:isHost?Object.assign(newGameState(),{n:-1}):null,logged:0,shown:{}};
+  push();R.onPeers(()=>sync(),()=>lost());R.onConnection(c=>{if(!c)setTimeout(()=>{if(R&&!R.connected())$("#conn")&&($("#conn").textContent="Reconnecting…")},2000);else $("#conn")&&($("#conn").textContent="")});sync()}
+function push(){if(!R)return;const p={nick:on.nick,ep:on.ep,a:on.a};if(on.isHost){p.host=1;p.g=on.g}R.presence(p).catch(()=>{})}
+function lost(){if(!on)return;panel.innerHTML=`<div class="hand"><p class="q">Connection lost</p><button class="btn go" id="lv">Back</button></div>`;$("#lv").onclick=leave}
+function leave(){if(R)R.leave().catch(()=>{});R=null;on=null;newRound()}
+function validG(g){return g&&typeof g==="object"&&Number.isInteger(g.r)&&g.r>=0&&g.r<ROUTES.length&&Array.isArray(g.q)&&g.q.length===7&&g.q.every(i=>Number.isInteger(i)&&i>=0&&i<Q.length)&&Number.isInteger(g.n)&&g.n>=-1&&g.n<=7&&typeof g.ep==="number"}
+function ansAt(raw,i){const x=raw[i];if(!Array.isArray(x)||!Number.isInteger(x[0])||x[0]<-1||x[0]>5)return null;const t=x[0];return{q:qs[i][2],a:t<0?"":String(x[1]||"").slice(0,60),t,km:t<0?0:TIERS[t].km}}
+function sync(){if(!R||!on)return;
+  const peers=R.peers().filter(p=>p.presence&&typeof p.presence.nick==="string"&&p.kind==="viewer");
+  const hp=peers.find(p=>p.presence.host===1&&validG(p.presence.g));
+  if(!hp){if(on.isHost)return;return view("nohost",()=>`<div class="hand"><p class="q">Waiting for the host</p><p>No game with code <b>${esc(on.code.toUpperCase())}</b> is running yet. Check the code, or wait for the host to open it.</p><p class="msg" id="conn"></p><button class="btn alt" id="lv">Leave</button></div>`,()=>{$("#lv").onclick=leave})}
+  const g=hp.presence.g;
+  if(g.ep!==on.ep){on.ep=g.ep;on.a=[];on.logged=0;qs=g.q.map(i=>Q[i]);route=ROUTES[g.r];on.view="";push()}
+  const list=[...peers].sort((a,b)=>(b===hp)-(a===hp)||(a.peer<b.peer?-1:1));
+  const raw=p=>p.presence.ep===g.ep&&Array.isArray(p.presence.a)?p.presence.a:[];
+  const n=g.n;const answered=i=>list.every(p=>ansAt(raw(p),i));
+  const revealed=n<0?0:n>=7?7:answered(n)?n+1:n;
+  const key=g.ep+":"+list.map(p=>p.peer).join(",");
+  const old={};players.forEach(p=>old[p.peer]=p.shown);
+  players=list.map((p,i)=>({name:cleanNick(p.presence.nick),col:COLS[i%COLS.length],peer:p.peer,me:p.sameTab,host:p===hp,shown:old[p.peer]||0,
+    ans:[...Array(revealed).keys()].map(k=>ansAt(raw(p),k)||{q:qs[k][2],a:"",t:-1,km:0}),raw:raw(p)}));
+  if(on.key!==key){on.key=key;drawMap()}else{players.forEach((_,i)=>moveTo(i,true));board()}
+  const me=players.findIndex(p=>p.me);pi=Math.max(me,0);
+  const hostName=esc(players[0].name);
+  if(n<0)return view("lobby"+key,()=>`<div class="cat">Game code</div><div class="big code">${esc(on.code.toUpperCase())}</div>
+    <p>${on.isHost?"Share this code. Everyone opens the game on their own phone and joins with it.":`You're in. Waiting for ${hostName} to start.`}</p>
+    <ol class="stand">${players.map(p=>`<li><i style="background:${p.col}"></i><span>${esc(p.name)}${p.me?" (you)":""}</span><span class="sub">${p.host?"host":""}</span><b></b></li>`).join("")}</ol>
+    <div class="row">${on.isHost?`<button class="btn go" id="go" ${players.length<2?"disabled":""}>${players.length<2?"Waiting for players…":"Start game"}</button>`:""}<button class="btn alt" id="lv">Leave</button></div><p class="msg" id="conn"></p>`,
+    ()=>{$("#lv").onclick=leave;const go=$("#go");if(go)go.onclick=()=>{on.g.n=0;push();sync()}});
+  if(n>=7)return view("done"+g.ep,finishOnline,()=>{});
+  if(!ansAt(on.a,n))return view("ask"+g.ep+":"+n,()=>{qi=n;ask(onlineAnswer);return null});
+  if(!answered(n)){const waiting=players.filter(p=>!ansAt(p.raw,n)).map(p=>esc(p.name));
+    return view("wait"+n+":"+waiting.join(","),()=>`${dotsAt(n)}<div class="hand"><span class="av" style="background:${players[pi].col}">✓</span><p class="q">Answer locked in</p><p>Waiting for ${waiting.join(", ")}…</p><p class="msg" id="conn"></p></div>`)}
+  view("rev"+g.ep+":"+n,()=>revealOnline(n),()=>{const b=$("#nx");if(b)arm("#nx",()=>{on.g.n=n+1;push();sync()})})}
+function view(k,html,bind){if(on.view===k)return;on.view=k;const h=html();if(h!==null){panel.innerHTML=h;if(bind)bind()}}
+const dotsAt=n=>`<div class="dots">${qs.map((_,i)=>`<span class="dot ${i<n?"on":i===n?"now":""}"></span>`).join("")}</div>`;
+function onlineAnswer(m){const it=m&&m.it;while(on.a.length<qi)on.a.push(null);on.a[qi]=it?[it.t,it.name]:[-1,""];on.view="";push();sync()}
+function revealOnline(n){const q=qs[n];const used=new Set(players.map(p=>p.ans[n].a));const rare=build(q).filter(i=>i.t>=4&&!used.has(i.name)).slice(0,3).map(i=>i.name);
+  return`${dotsAt(n+1)}<div class="cat">${CATS[q[0]]} · the reveal</div><p class="q">${esc(q[2])}</p><div class="cards">${players.map(p=>{const a=p.ans[n],T=TIERS[a.t];const tag=`<span class="tag" style="background:${p.col}">${esc(p.name)}</span> `;
+    return a.a?`<div class="res"><div class="badge" style="background:${T.c}">+${T.km}</div><div><h3>${tag}${esc(a.a)} · ${T.n}</h3><p>That's ${T.d}.</p></div></div>`:`<div class="res"><div class="badge" style="background:var(--miss)">0</div><div><h3>${tag}Out of time</h3><p>Stays put for this one.</p></div></div>`}).join("")}</div>
+  ${rare.length?`<p class="note">Rarer answers: ${rare.map(esc).join(", ")}</p>`:""}
+  <div class="row">${on.isHost?`<button class="btn go" id="nx">${n<6?"Next question":"See the results"}</button>`:`<p class="note">Waiting for ${esc(players[0].name)} to move on…</p>`}</div>`}
+function finishOnline(){clearInterval(timer);if(!on.logged){on.logged=1;logRound();hud()}
+  const rank=[...players].sort((a,b)=>total(b)-total(a));const top=total(rank[0]);const w=rank.filter(p=>total(p)===top);
+  setTimeout(()=>{if(on.isHost)$("#again").onclick=()=>{on.g=newGameState();push();sync()};$("#lv").onclick=leave;
+    $("#cp").onclick=async()=>{try{await navigator.clipboard.writeText(shareText());$("#cpm").textContent="Copied. Paste it into your group chat."}catch(e){$("#cpm").textContent=shareText()}}},0);
+  return`${dotsAt(7)}<div class="cat">Game ${esc(on.code.toUpperCase())} · ${esc(route[0])}</div>
+  <p class="q">${w.length>1?"It's a draw between "+w.map(p=>esc(p.name)).join(" and "):esc(rank[0].name)+" wins"}</p>
+  <ol class="stand">${rank.map(p=>`<li><i style="background:${p.col}"></i><span>${esc(p.name)}${p.me?" (you)":""}</span><span class="sub"></span><b>${total(p)} km</b></li>`).join("")}</ol>
+  <ul class="list">${qs.map((q,i)=>`<li><span class="qq">${esc(q[2])}</span>${players.map(p=>{const a=p.ans[i];return`<span><i class="pip" style="background:${p.col}"></i>${a.a?esc(a.a):"No answer"}</span><span class="km">${a.km} km</span>`}).join("")}</li>`).join("")}</ul>
+  <div class="row">${on.isHost?`<button class="btn go" id="again">Rematch</button>`:""}<button class="btn alt" id="cp">Copy result</button><button class="btn alt" id="lv">Leave game</button></div>
+  <p class="note" id="cpm">${on.isHost?"":`${esc(players[0].name)} can start a rematch.`}</p>`}
+
+
+newRound();
+}
+</script>
+</body>
+</html>
