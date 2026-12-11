@@ -530,6 +530,7 @@ function ansAt(raw,i){const x=raw[i];if(!Array.isArray(x)||!Number.isInteger(x[0
 function sync(){if(!R||!on)return;
   const peers=R.peers().filter(p=>p.presence&&typeof p.presence.nick==="string"&&p.kind==="viewer");
   const hp=peers.find(p=>p.presence.host===1&&validG(p.presence.g));
+  if(!hp&&peers.some(p=>p.presence.host===1)&&!on.isHost)return view("oldver",()=>`<div class="hand"><p class="q">Different game versions</p><p>The host's phone is running a different version of the game. Everyone needs to close the page and open the link again so you all have the newest version, then join again.</p><button class="btn alt" id="lv">Leave</button></div>`,()=>{$("#lv").onclick=leave});
   if(!hp){if(on.isHost)return;return view("nohost",()=>`<div class="hand"><p class="q">Waiting for the host</p><p>No game with code <b>${esc(on.code.toUpperCase())}</b> is running yet. Check the code, or wait for the host to open it.</p><p class="msg" id="conn"></p><button class="btn alt" id="lv">Leave</button></div>`,()=>{$("#lv").onclick=leave})}
   const g=hp.presence.g;
   if(g.v!==DATAV)return view("ver"+g.v,()=>`<div class="hand"><p class="q">Different game versions</p><p>Your phone and the host's phone have different versions of the game, so the questions wouldn't match. Both of you reload the page (pull down to refresh), then join again.</p><button class="btn alt" id="lv">Leave</button></div>`,()=>{$("#lv").onclick=leave});
